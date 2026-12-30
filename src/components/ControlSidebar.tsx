@@ -16,6 +16,7 @@ import {
   MODEL_OPTIONS,
   QUALITY_OPTIONS,
   SAMPLE_TAG_PRESETS,
+  VIDEO_QUALITY_OPTIONS,
 } from '../data/presets';
 import {
   AspectRatio,
@@ -433,7 +434,7 @@ export function ControlSidebar({
                   onChange={(e) => onQualityChange(e.target.value as QualityPreset)}
                   className="w-full appearance-none rounded-lg border border-[#27272A] bg-[#1A1A1D] py-2 pl-3 pr-8 font-mono text-[12px] font-medium text-[#F4F4F5] transition-colors hover:bg-[#222226] focus:border-[#52525B] focus:outline-none"
                 >
-                  {QUALITY_OPTIONS.map((q) => (
+                  {(mode === InputMode.Video ? VIDEO_QUALITY_OPTIONS : QUALITY_OPTIONS).map((q) => (
                     <option key={q} value={q} className="bg-[#1A1A1D]">
                       {q}
                     </option>

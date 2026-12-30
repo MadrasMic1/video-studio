@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ControlSidebar} from './components/ControlSidebar';
+import {EditorWorkspace} from './components/editor/EditorWorkspace';
+import {ExportWorkspace} from './components/export/ExportWorkspace';
 import {HistoryDrawer} from './components/HistoryDrawer';
 import {PreviewCanvas} from './components/PreviewCanvas';
 import {ProStudioWorkspace} from './components/pro/ProStudioWorkspace';
@@ -9,11 +11,13 @@ import {
   CURATED_VISUALS,
   MODEL_OPTIONS,
   SAMPLE_TAG_PRESETS,
+  VIDEO_QUALITY_OPTIONS,
   selectCuratedVisual,
 } from './data/presets';
 import {
   AspectRatio,
   DurationSeconds,
+  EditorClip,
   GenerationStatus,
   InputMode,
   IterationRecord,
@@ -26,7 +30,9 @@ import {
 import {
   downloadVisualFrame,
   exportWorkflowJson,
+  loadEditorStateFromStorage,
   loadHistoryFromStorage,
+  saveEditorStateToStorage,
   saveHistoryToStorage,
 } from './utils/studioActions';
 
@@ -61,6 +67,13 @@ export default function App() {
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
   const [history, setHistory] = useState<IterationRecord[]>(() => loadHistoryFromStorage());
+  const initialEditor = useRef(loadEditorStateFromStorage());
+  const [editorMediaBin, setEditorMediaBin] = useState<EditorClip[]>(
+    initialEditor.current.mediaBin ?? [],
+  );
+  const [editorTimeline, setEditorTimeline] = useState<EditorClip[]>(
+    initialEditor.current.timeline ?? [],
+  );
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -82,6 +95,15 @@ export default function App() {
   useEffect(() => {
     saveHistoryToStorage(history);
   }, [history]);
+
+  useEffect(() => {
+    saveEditorStateToStorage({mediaBin: editorMediaBin, timeline: editorTimeline});
+  }, [editorMediaBin, editorTimeline]);
+
+  const handleVideoClipCreated = useCallback((clip: EditorClip) => {
+    setEditorMediaBin((prev) => [clip, ...prev]);
+    setEditorTimeline((prev) => [...prev, {...clip, id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`}]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -176,6 +198,14 @@ export default function App() {
     showToast('Sample tags added', 'Style keywords appended to prompt.');
   }, [showToast]);
 
+  const handleModeChange = useCallback((nextMode: InputMode) => {
+    setMode(nextMode);
+    if (nextMode === InputMode.Video) {
+      setQuality((prev) => (VIDEO_QUALITY_OPTIONS.includes(prev) ? prev : '1080p'));
+      setIsUpscaled(false);
+    }
+  }, []);
+
   const handleQualityChange = useCallback((nextQuality: QualityPreset) => {
     setQuality(nextQuality);
     setIsUpscaled(nextQuality === '4K');
@@ -226,13 +256,40 @@ export default function App() {
           isUpscaled: quality === '4K',
         };
         setHistory((prev) => [newRecord, ...prev].slice(0, 24));
+
+        if (mode === InputMode.Video) {
+          handleVideoClipCreated({
+            id: `basic-${newRecord.id}`,
+            source: 'basic',
+            title: chosen.title,
+            src: chosen.src,
+            aspectRatio: aspectRatio === 'auto' ? chosen.naturalRatio : aspectRatio,
+            baseDuration: duration,
+            trimStart: 0,
+            trimEnd: duration,
+            speed: 1,
+            volume: 80,
+            brightness: 100,
+            contrast: 100,
+            saturation: 100,
+            filter: 'normal',
+            overlayText: '',
+            overlayPosition: 'bottom',
+            overlaySize: 22,
+            transition: 'fade',
+            createdAt: newRecord.createdAt,
+          });
+        }
+
         showToast(
           mode === InputMode.Video ? 'Video preview ready' : 'Image preview ready',
-          `${chosen.title} · ${aspectRatio === 'auto' ? chosen.naturalRatio : aspectRatio} · ${duration}s`,
+          mode === InputMode.Video
+            ? `${chosen.title} · Added to Editor timeline.`
+            : `${chosen.title} · ${aspectRatio === 'auto' ? chosen.naturalRatio : aspectRatio}`,
         );
       }
     }, 60);
-  }, [activeVisualId, aspectRatio, duration, format, mode, model, prompt, quality, showToast]);
+  }, [activeVisualId, aspectRatio, duration, format, handleVideoClipCreated, mode, model, prompt, quality, showToast]);
 
   const handleUpscale = useCallback(() => {
     if (generationStatus === 'generating' || generationStatus === 'upscaling') return;
@@ -242,6 +299,7 @@ export default function App() {
     setProgress(10);
     setProgressLabel('Analyzing frame detail');
 
+    const targetQuality: QualityPreset = mode === InputMode.Video ? '1080p' : '4K';
     const startTime = Date.now();
     const totalMs = 1400;
 
@@ -249,25 +307,32 @@ export default function App() {
       const elapsed = Date.now() - startTime;
       const pct = Math.min(100, Math.round((elapsed / totalMs) * 100));
       setProgress(pct);
-      setProgressLabel(pct < 60 ? 'Upscaling resolution to 4K' : 'Applying final sharpening');
+      setProgressLabel(
+        pct < 60
+          ? `Upscaling resolution to ${targetQuality}`
+          : 'Applying final sharpening',
+      );
 
       if (pct >= 100) {
         if (jobTimerRef.current) {
           window.clearInterval(jobTimerRef.current);
           jobTimerRef.current = null;
         }
-        setQuality('4K');
+        setQuality(targetQuality);
         setIsUpscaled(true);
         setGenerationStatus('ready');
         setHistory((prev) =>
           prev.length > 0 && prev[0].visualId === activeVisualId
-            ? [{...prev[0], quality: '4K', isUpscaled: true}, ...prev.slice(1)]
+            ? [{...prev[0], quality: targetQuality, isUpscaled: true}, ...prev.slice(1)]
             : prev,
         );
-        showToast('Upscaled to 4K', 'Preview output upgraded to 4K.');
+        showToast(
+          `Upscaled to ${targetQuality}`,
+          `Preview output upgraded to ${targetQuality}.`,
+        );
       }
     }, 60);
-  }, [activeVisualId, generationStatus, showToast]);
+  }, [activeVisualId, generationStatus, mode, showToast]);
 
   const handleDownload = useCallback(async () => {
     const customImageUrl = uploadedAsset?.kind === 'image' ? uploadedAsset.previewUrl : null;
@@ -320,15 +385,33 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#09090B] text-[#F4F4F5] lg:h-screen lg:overflow-hidden">
-      <TopNav activeTab={activeTab} onTabChange={setActiveTab} />
+      <TopNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        editorClipCount={editorTimeline.length}
+      />
 
       {activeTab === StudioTab.Pro ? (
-        <ProStudioWorkspace onNotify={showToast} />
+        <ProStudioWorkspace
+          onNotify={showToast}
+          onVideoGenerated={handleVideoClipCreated}
+        />
+      ) : activeTab === StudioTab.Editor ? (
+        <EditorWorkspace
+          mediaBin={editorMediaBin}
+          timeline={editorTimeline}
+          onTimelineChange={setEditorTimeline}
+          onAddMediaClip={(clip) => setEditorMediaBin((prev) => [clip, ...prev])}
+          onSendToExport={() => setActiveTab(StudioTab.Export)}
+          onNotify={showToast}
+        />
+      ) : activeTab === StudioTab.Export ? (
+        <ExportWorkspace timeline={editorTimeline} onNotify={showToast} />
       ) : (
         <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <ControlSidebar
             mode={mode}
-            onModeChange={setMode}
+            onModeChange={handleModeChange}
             model={model}
             onModelChange={setModel}
             uploadedAsset={uploadedAsset}

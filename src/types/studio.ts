@@ -1,6 +1,8 @@
 export enum StudioTab {
   Basic = 'basic',
   Pro = 'pro',
+  Editor = 'editor',
+  Export = 'export',
 }
 
 export enum InputMode {
@@ -12,7 +14,7 @@ export type AspectRatio = 'auto' | '16:9' | '9:16' | '1:1' | '21:9';
 
 export type DurationSeconds = 4 | 8 | 12 | 16;
 
-export type QualityPreset = '1080p' | '2K' | '4K';
+export type QualityPreset = '480p' | '720p' | '1080p' | '2K' | '4K';
 
 export type OutputFormat = 'MP4' | 'PNG' | 'WEBM';
 
@@ -160,3 +162,40 @@ export interface StudioProject {
   name: string;
   createdAt: string;
 }
+
+/* ==================== EDITOR & EXPORT TYPES ==================== */
+
+export type EditorTransition = 'none' | 'fade' | 'dissolve' | 'wipe';
+
+export type EditorFilterPreset = 'normal' | 'matte' | 'noir' | 'warm' | 'cool';
+
+export type TextPosition = 'top' | 'center' | 'bottom';
+
+export interface EditorClip {
+  id: string;
+  source: 'basic' | 'pro' | 'upload';
+  title: string;
+  src: string;
+  aspectRatio: string;
+  baseDuration: number; // original clip length in seconds
+  trimStart: number; // seconds trimmed from start
+  trimEnd: number; // seconds trimmed from end (relative to baseDuration)
+  speed: number; // e.g. 0.25, 0.5, 0.75, 1, 1.5, 2
+  volume: number; // 0-100
+  brightness: number; // 50-150
+  contrast: number; // 50-150
+  saturation: number; // 0-200
+  filter: EditorFilterPreset;
+  overlayText: string;
+  overlayPosition: TextPosition;
+  overlaySize: number; // px relative scale
+  transition: EditorTransition;
+  createdAt: string;
+}
+
+export type ExportPlatform = 'custom' | 'youtube' | 'instagram' | 'tiktok';
+
+export type ExportFormat = 'MP4 (H.264)' | 'MP4 (H.265)' | 'WEBM (VP9)' | 'MOV (ProRes)';
+
+export type ExportAspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '21:9';
+

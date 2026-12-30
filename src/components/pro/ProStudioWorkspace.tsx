@@ -25,6 +25,7 @@ import {CURATED_VISUALS} from '../../data/presets';
 import {
   CameraConfigState,
   ColorPalettePreset,
+  EditorClip,
   ElementCategory,
   ElementSourceTab,
   FilmSetupState,
@@ -52,6 +53,7 @@ import {ProComposerDock} from './ProComposerDock';
 
 interface ProStudioWorkspaceProps {
   onNotify: (title: string, description?: string) => void;
+  onVideoGenerated?: (clip: EditorClip) => void;
 }
 
 const DEFAULT_FILM_SETUP: FilmSetupState = {
@@ -67,7 +69,7 @@ const DEFAULT_CAMERA: CameraConfigState = {
   movements: [],
 };
 
-export function ProStudioWorkspace({onNotify}: ProStudioWorkspaceProps) {
+export function ProStudioWorkspace({onNotify, onVideoGenerated}: ProStudioWorkspaceProps) {
   const [navSection, setNavSection] = useState<ProNavSection>('home');
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
 
@@ -335,9 +337,37 @@ export function ProStudioWorkspace({onNotify}: ProStudioWorkspaceProps) {
         setGenerations((prev) => [result, ...prev]);
         setLatestResultId(result.id);
         setIsGenerating(false);
+
+        if (composerMode === InputMode.Video && onVideoGenerated) {
+          const parsedDur = parseInt(duration, 10) || 5;
+          onVideoGenerated({
+            id: `pro-${result.id}`,
+            source: 'pro',
+            title: result.visualTitle,
+            src: result.visualSrc,
+            aspectRatio: result.aspectRatio,
+            baseDuration: parsedDur,
+            trimStart: 0,
+            trimEnd: parsedDur,
+            speed: 1,
+            volume: audioOn ? 80 : 0,
+            brightness: 100,
+            contrast: 100,
+            saturation: 100,
+            filter: 'normal',
+            overlayText: '',
+            overlayPosition: 'bottom',
+            overlaySize: 22,
+            transition: 'fade',
+            createdAt: result.createdAt,
+          });
+        }
+
         onNotify(
           composerMode === InputMode.Video ? 'Video generated' : 'Image generated',
-          `${match.title} · Compiled prompt ready below composer.`,
+          composerMode === InputMode.Video
+            ? `${match.title} · Added to Editor timeline.`
+            : `${match.title} · Compiled prompt ready below composer.`,
         );
       }
     }, 60);

@@ -2,6 +2,7 @@ import {
   CameraConfigState,
   ColorPalettePreset,
   CuratedVisual,
+  EditorClip,
   FilmSetupState,
   InputMode,
   IterationRecord,
@@ -14,6 +15,7 @@ import {
 
 const HISTORY_STORAGE_KEY = 'ai_video_studio_basic_history_v2';
 const PRO_STORAGE_KEY = 'ai_video_studio_pro_state_v1';
+const EDITOR_STORAGE_KEY = 'ai_video_studio_editor_state_v1';
 const MAX_HISTORY_ITEMS = 24;
 
 export function loadHistoryFromStorage(): IterationRecord[] {
@@ -57,6 +59,30 @@ export function loadProDataFromStorage(): PersistedProData {
 export function saveProDataToStorage(data: PersistedProData): void {
   try {
     window.localStorage.setItem(PRO_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors gracefully.
+  }
+}
+
+export interface PersistedEditorState {
+  mediaBin?: EditorClip[];
+  timeline?: EditorClip[];
+}
+
+export function loadEditorStateFromStorage(): PersistedEditorState {
+  try {
+    const raw = window.localStorage.getItem(EDITOR_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as PersistedEditorState) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveEditorStateToStorage(state: PersistedEditorState): void {
+  try {
+    window.localStorage.setItem(EDITOR_STORAGE_KEY, JSON.stringify(state));
   } catch {
     // Ignore storage quota errors gracefully.
   }

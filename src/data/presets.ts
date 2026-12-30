@@ -23,6 +23,8 @@ export const ASPECT_RATIO_OPTIONS: {
 
 export const DURATION_OPTIONS: DurationSeconds[] = [4, 8, 12, 16];
 
+export const VIDEO_QUALITY_OPTIONS: QualityPreset[] = ['480p', '720p', '1080p'];
+
 export const QUALITY_OPTIONS: QualityPreset[] = ['1080p', '2K', '4K'];
 
 export const FORMAT_OPTIONS: OutputFormat[] = ['MP4', 'PNG', 'WEBM'];
