@@ -1,0 +1,6 @@
+{
+  "name": "AI Video Studio",
+  "description": "A matte-dark, beginner-friendly AI video and image studio with real-time aspect ratio previews, curated cinematic visuals, and local iteration history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
