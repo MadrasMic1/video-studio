@@ -25,6 +25,7 @@ import {
   InputMode,
   OutputFormat,
   QualityPreset,
+  RegistryModel,
   UploadedAsset,
 } from '../types/studio';
 import {formatFileSize} from '../utils/studioActions';
@@ -51,6 +52,7 @@ interface ControlSidebarProps {
   onFormatChange: (format: OutputFormat) => void;
   generationStatus: GenerationStatus;
   onGenerate: () => void;
+  registryModels?: RegistryModel[];
 }
 
 const ACCEPTED_MIME = [
@@ -84,6 +86,7 @@ export function ControlSidebar({
   onFormatChange,
   generationStatus,
   onGenerate,
+  registryModels,
 }: ControlSidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -193,13 +196,39 @@ export function ControlSidebar({
                 id="model-select"
                 value={model}
                 onChange={(e) => onModelChange(e.target.value)}
+                title={
+                  registryModels?.find((m) => m.name === model)?.disabled_reason ??
+                  registryModels?.find((m) => m.name === model)?.notes ??
+                  undefined
+                }
                 className="w-full appearance-none rounded-lg border border-[#27272A] bg-[#1A1A1D] py-2.5 pl-3 pr-9 text-[13px] font-medium text-[#F4F4F5] transition-colors hover:bg-[#222226] focus:border-[#52525B] focus:outline-none"
               >
-                {MODEL_OPTIONS.map((option) => (
-                  <option key={option} value={option} className="bg-[#1A1A1D] text-[#F4F4F5]">
-                    {option}
-                  </option>
-                ))}
+                {registryModels && registryModels.length > 0
+                  ? registryModels.map((m) => (
+                      <option
+                        key={m.id}
+                        value={m.name}
+                        disabled={!m.compatible}
+                        title={m.disabled_reason ?? m.notes ?? undefined}
+                        className={
+                          m.compatible
+                            ? 'bg-[#1A1A1D] text-[#F4F4F5]'
+                            : 'bg-[#1A1A1D] text-[#52525B]'
+                        }
+                      >
+                        {m.name}
+                        {!m.compatible
+                          ? ` (Unavailable · Needs ${m.min_vram_gb}GB VRAM)`
+                          : m.recommended
+                            ? ' · Recommended'
+                            : ''}
+                      </option>
+                    ))
+                  : MODEL_OPTIONS.map((option) => (
+                      <option key={option} value={option} className="bg-[#1A1A1D] text-[#F4F4F5]">
+                        {option}
+                      </option>
+                    ))}
               </select>
               <ChevronDown
                 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]"

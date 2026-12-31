@@ -15,6 +15,7 @@ import {
   ElementCategory,
   ElementSourceTab,
   ProGenerationResult,
+  RegistryModel,
   StudioElement,
 } from '../../types/studio';
 import {CinemaModalShell} from './CinemaModalShell';
@@ -32,6 +33,7 @@ interface ElementsModalProps {
   onCreateElement: (element: StudioElement) => void;
   onToggleLikeElement: (id: string) => void;
   onUploadFile?: (file: File) => void;
+  imageRegistryModels?: RegistryModel[];
 }
 
 const SOURCE_TABS: {id: ElementSourceTab; label: string}[] = [
@@ -81,6 +83,7 @@ export function ElementsModal({
   onCreateElement,
   onToggleLikeElement,
   onUploadFile,
+  imageRegistryModels,
 }: ElementsModalProps) {
   const [activeSourceTab, setActiveSourceTab] = useState<ElementSourceTab>(initialSourceTab);
   const [category, setCategory] = useState<ElementCategory>(initialCategory);
@@ -105,6 +108,19 @@ export function ElementsModal({
       setIsBuilding(false);
     }
   }, [isOpen, initialSourceTab, initialCategory]);
+
+  useEffect(() => {
+    if (!imageRegistryModels || imageRegistryModels.length === 0) return;
+    const currentValid = imageRegistryModels.some(
+      (m) => m.name === builderModel && m.compatible,
+    );
+    if (!currentValid) {
+      const preferred =
+        imageRegistryModels.find((m) => m.compatible && m.recommended) ??
+        imageRegistryModels.find((m) => m.compatible);
+      if (preferred) setBuilderModel(preferred.name);
+    }
+  }, [imageRegistryModels, builderModel]);
 
   useEffect(() => {
     return () => {
@@ -383,17 +399,42 @@ export function ElementsModal({
                           id="builder-image-model"
                           value={builderModel}
                           onChange={(e) => setBuilderModel(e.target.value)}
+                          title={
+                            imageRegistryModels?.find((m) => m.name === builderModel)
+                              ?.disabled_reason ?? undefined
+                          }
                           className="w-full appearance-none rounded-lg border border-[#27272A] bg-[#1A1A1D] py-2.5 pl-3.5 pr-9 text-[13px] font-medium text-[#F4F4F5] transition-colors hover:bg-[#222226] focus:border-white/50 focus:outline-none"
                         >
-                          {BUILDER_IMAGE_MODELS.map((modelName) => (
-                            <option
-                              key={modelName}
-                              value={modelName}
-                              className="bg-[#1A1A1D] text-[#F4F4F5]"
-                            >
-                              {modelName}
-                            </option>
-                          ))}
+                          {imageRegistryModels && imageRegistryModels.length > 0
+                            ? imageRegistryModels.map((m) => (
+                                <option
+                                  key={m.id}
+                                  value={m.name}
+                                  disabled={!m.compatible}
+                                  title={m.disabled_reason ?? m.notes ?? undefined}
+                                  className={
+                                    m.compatible
+                                      ? 'bg-[#1A1A1D] text-[#F4F4F5]'
+                                      : 'bg-[#1A1A1D] text-[#52525B]'
+                                  }
+                                >
+                                  {m.name}
+                                  {!m.compatible
+                                    ? ` (Unavailable · Needs ${m.min_vram_gb}GB VRAM)`
+                                    : m.recommended
+                                      ? ' · Recommended'
+                                      : ''}
+                                </option>
+                              ))
+                            : BUILDER_IMAGE_MODELS.map((modelName) => (
+                                <option
+                                  key={modelName}
+                                  value={modelName}
+                                  className="bg-[#1A1A1D] text-[#F4F4F5]"
+                                >
+                                  {modelName}
+                                </option>
+                              ))}
                         </select>
                         <ChevronDown
                           className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]"

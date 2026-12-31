@@ -34,6 +34,7 @@ import {
   ProGenerationResult,
   ProModalType,
   ProNavSection,
+  RegistryModel,
   StudioElement,
   StudioProject,
 } from '../../types/studio';
@@ -54,6 +55,8 @@ import {ProComposerDock} from './ProComposerDock';
 interface ProStudioWorkspaceProps {
   onNotify: (title: string, description?: string) => void;
   onVideoGenerated?: (clip: EditorClip) => void;
+  videoRegistryModels?: RegistryModel[];
+  imageRegistryModels?: RegistryModel[];
 }
 
 const DEFAULT_FILM_SETUP: FilmSetupState = {
@@ -69,7 +72,12 @@ const DEFAULT_CAMERA: CameraConfigState = {
   movements: [],
 };
 
-export function ProStudioWorkspace({onNotify, onVideoGenerated}: ProStudioWorkspaceProps) {
+export function ProStudioWorkspace({
+  onNotify,
+  onVideoGenerated,
+  videoRegistryModels,
+  imageRegistryModels,
+}: ProStudioWorkspaceProps) {
   const [navSection, setNavSection] = useState<ProNavSection>('home');
   const [isRailCollapsed, setIsRailCollapsed] = useState(false);
 
@@ -149,6 +157,30 @@ export function ProStudioWorkspace({onNotify, onVideoGenerated}: ProStudioWorksp
       if (timerRef.current) window.clearInterval(timerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (videoRegistryModels && videoRegistryModels.length > 0) {
+      const valid = videoRegistryModels.some((m) => m.name === videoModel && m.compatible);
+      if (!valid) {
+        const preferred =
+          videoRegistryModels.find((m) => m.compatible && m.recommended) ??
+          videoRegistryModels.find((m) => m.compatible);
+        if (preferred) setVideoModel(preferred.name);
+      }
+    }
+  }, [videoRegistryModels, videoModel]);
+
+  useEffect(() => {
+    if (imageRegistryModels && imageRegistryModels.length > 0) {
+      const valid = imageRegistryModels.some((m) => m.name === imageModel && m.compatible);
+      if (!valid) {
+        const preferred =
+          imageRegistryModels.find((m) => m.compatible && m.recommended) ??
+          imageRegistryModels.find((m) => m.compatible);
+        if (preferred) setImageModel(preferred.name);
+      }
+    }
+  }, [imageRegistryModels, imageModel]);
 
   const handleOpenModal = (
     modal: Exclude<ProModalType, null>,
@@ -655,6 +687,8 @@ export function ProStudioWorkspace({onNotify, onVideoGenerated}: ProStudioWorksp
               onOpenModal={handleOpenModal}
               onUploadReferenceFile={handleUploadReferenceFile}
               onGenerate={handleGenerate}
+              videoRegistryModels={videoRegistryModels}
+              imageRegistryModels={imageRegistryModels}
             />
 
             {/* Progress Card while Generating */}
@@ -942,6 +976,7 @@ export function ProStudioWorkspace({onNotify, onVideoGenerated}: ProStudioWorksp
         onCreateElement={handleCreateElement}
         onToggleLikeElement={handleToggleLikeElement}
         onUploadFile={handleUploadReferenceFile}
+        imageRegistryModels={imageRegistryModels}
       />
 
       <FilmSetupModal

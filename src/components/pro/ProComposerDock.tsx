@@ -34,6 +34,7 @@ import {
   InputMode,
   LightingPreset,
   ProModalType,
+  RegistryModel,
 } from '../../types/studio';
 
 interface ProComposerDockProps {
@@ -70,6 +71,8 @@ interface ProComposerDockProps {
   ) => void;
   onUploadReferenceFile: (file: File) => void;
   onGenerate: () => void;
+  videoRegistryModels?: RegistryModel[];
+  imageRegistryModels?: RegistryModel[];
 }
 
 function cycleOption(options: string[], current: string): string {
@@ -149,10 +152,12 @@ export function ProComposerDock({
   onOpenModal,
   onUploadReferenceFile,
   onGenerate,
+  videoRegistryModels,
+  imageRegistryModels,
 }: ProComposerDockProps) {
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const controlsMenuRef = useRef<HTMLDivElement>(null);
-  const [openMenu, setOpenMenu] = useState<'model' | 'quality' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'model' | 'imageModel' | 'quality' | null>(null);
   const isVideo = mode === InputMode.Video;
 
   useEffect(() => {
@@ -473,36 +478,90 @@ export function ProComposerDock({
                       <div
                         role="listbox"
                         aria-label="Open-source video models"
-                        className="studio-scrollbar absolute bottom-full left-0 z-50 mb-2 max-h-[280px] w-[248px] overflow-y-auto rounded-xl border border-[#27272A] bg-[#141416] p-1.5 shadow-2xl"
+                        className="studio-scrollbar absolute bottom-full left-0 z-50 mb-2 max-h-[300px] w-[280px] overflow-y-auto rounded-xl border border-[#27272A] bg-[#141416] p-1.5 shadow-2xl"
                       >
                         <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#71717A]">
                           Open-Source Models
                         </div>
-                        {PRO_VIDEO_MODELS.map((modelName) => {
-                          const isSelected = modelName === videoModel;
-                          return (
-                            <button
-                              key={modelName}
-                              type="button"
-                              role="option"
-                              aria-selected={isSelected}
-                              onClick={() => {
-                                onVideoModelChange(modelName);
-                                setOpenMenu(null);
-                              }}
-                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${
-                                isSelected
-                                  ? 'bg-[#252529] font-semibold text-white'
-                                  : 'font-medium text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-white'
-                              }`}
-                            >
-                              <span className="truncate">{modelName}</span>
-                              {isSelected && (
-                                <Check className="h-3.5 w-3.5 shrink-0 text-[#DDF900]" strokeWidth={2.5} />
-                              )}
-                            </button>
-                          );
-                        })}
+                        {videoRegistryModels && videoRegistryModels.length > 0
+                          ? videoRegistryModels.map((m) => {
+                              const isSelected = m.name === videoModel;
+                              const isDisabled = !m.compatible;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  aria-disabled={isDisabled}
+                                  disabled={isDisabled}
+                                  title={
+                                    isDisabled
+                                      ? m.disabled_reason ??
+                                        `Requires ${m.min_vram_gb} GB VRAM / ${m.min_ram_gb} GB RAM`
+                                      : m.notes ?? m.name
+                                  }
+                                  onClick={() => {
+                                    if (isDisabled) return;
+                                    onVideoModelChange(m.name);
+                                    setOpenMenu(null);
+                                  }}
+                                  className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${
+                                    isDisabled
+                                      ? 'cursor-not-allowed text-[#52525B] opacity-50'
+                                      : isSelected
+                                        ? 'bg-[#252529] font-semibold text-white'
+                                        : 'font-medium text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-white'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <span className="block truncate">{m.name}</span>
+                                    {isDisabled ? (
+                                      <span className="mt-0.5 block truncate text-[10px] text-[#71717A]">
+                                        {m.disabled_reason ?? `Needs ${m.min_vram_gb}GB VRAM`}
+                                      </span>
+                                    ) : (
+                                      m.recommended && (
+                                        <span className="mt-0.5 block text-[10px] text-[#DDF900]/80">
+                                          Recommended · {m.min_vram_gb}GB VRAM
+                                        </span>
+                                      )
+                                    )}
+                                  </div>
+                                  {isSelected && !isDisabled && (
+                                    <Check
+                                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DDF900]"
+                                      strokeWidth={2.5}
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })
+                          : PRO_VIDEO_MODELS.map((modelName) => {
+                              const isSelected = modelName === videoModel;
+                              return (
+                                <button
+                                  key={modelName}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  onClick={() => {
+                                    onVideoModelChange(modelName);
+                                    setOpenMenu(null);
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${
+                                    isSelected
+                                      ? 'bg-[#252529] font-semibold text-white'
+                                      : 'font-medium text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-white'
+                                  }`}
+                                >
+                                  <span className="truncate">{modelName}</span>
+                                  {isSelected && (
+                                    <Check className="h-3.5 w-3.5 shrink-0 text-[#DDF900]" strokeWidth={2.5} />
+                                  )}
+                                </button>
+                              );
+                            })}
                       </div>
                     )}
                   </div>
@@ -651,7 +710,7 @@ export function ProComposerDock({
                 className="min-h-[42px] w-full resize-none border-0 bg-transparent p-0 text-[13.5px] leading-snug text-[#F4F4F5] placeholder-[#6E6E76] focus:outline-none"
               />
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div ref={controlsMenuRef} className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => uploadInputRef.current?.click()}
@@ -661,14 +720,123 @@ export function ProComposerDock({
                   <Plus className="h-3.5 w-3.5" strokeWidth={1.85} />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => onImageModelChange(cycleOption(PRO_IMAGE_MODELS, imageModel))}
-                  className="inline-flex h-[28px] items-center gap-1 whitespace-nowrap rounded-[8px] border border-[#2D2D32] bg-[#242428] px-2.5 text-[11.5px] font-semibold text-[#F4F4F5] hover:bg-[#2E2E33]"
-                >
-                  <span>{imageModel}</span>
-                  <ChevronRight className="h-3 w-3 text-[#71717A]" strokeWidth={2} />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenMenu((prev) => (prev === 'imageModel' ? null : 'imageModel'))
+                    }
+                    aria-expanded={openMenu === 'imageModel'}
+                    aria-haspopup="listbox"
+                    className={`inline-flex h-[28px] items-center gap-1 whitespace-nowrap rounded-[8px] border px-2.5 text-[11.5px] font-semibold text-[#F4F4F5] hover:bg-[#2E2E33] ${
+                      openMenu === 'imageModel'
+                        ? 'border-white/70 bg-[#2E2E33]'
+                        : 'border-[#2D2D32] bg-[#242428]'
+                    }`}
+                  >
+                    <span>{imageModel}</span>
+                    <ChevronRight
+                      className={`h-3 w-3 text-[#71717A] transition-transform ${
+                        openMenu === 'imageModel' ? '-rotate-90 text-white' : ''
+                      }`}
+                      strokeWidth={2}
+                    />
+                  </button>
+
+                  {openMenu === 'imageModel' && (
+                    <div
+                      role="listbox"
+                      aria-label="Open-source image models"
+                      className="studio-scrollbar absolute bottom-full left-0 z-50 mb-2 max-h-[260px] w-[268px] overflow-y-auto rounded-xl border border-[#27272A] bg-[#141416] p-1.5 shadow-2xl"
+                    >
+                      <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#71717A]">
+                        Image Models
+                      </div>
+                      {imageRegistryModels && imageRegistryModels.length > 0
+                        ? imageRegistryModels.map((m) => {
+                            const isSelected = m.name === imageModel;
+                            const isDisabled = !m.compatible;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                aria-disabled={isDisabled}
+                                disabled={isDisabled}
+                                title={
+                                  isDisabled
+                                    ? m.disabled_reason ??
+                                      `Requires ${m.min_vram_gb} GB VRAM / ${m.min_ram_gb} GB RAM`
+                                    : m.notes ?? m.name
+                                }
+                                onClick={() => {
+                                  if (isDisabled) return;
+                                  onImageModelChange(m.name);
+                                  setOpenMenu(null);
+                                }}
+                                className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${
+                                  isDisabled
+                                    ? 'cursor-not-allowed text-[#52525B] opacity-50'
+                                    : isSelected
+                                      ? 'bg-[#252529] font-semibold text-white'
+                                      : 'font-medium text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-white'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <span className="block truncate">{m.name}</span>
+                                  {isDisabled ? (
+                                    <span className="mt-0.5 block truncate text-[10px] text-[#71717A]">
+                                      {m.disabled_reason ?? `Needs ${m.min_vram_gb}GB VRAM`}
+                                    </span>
+                                  ) : (
+                                    m.recommended && (
+                                      <span className="mt-0.5 block text-[10px] text-[#DDF900]/80">
+                                        Recommended · {m.min_vram_gb}GB VRAM
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+                                {isSelected && !isDisabled && (
+                                  <Check
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DDF900]"
+                                    strokeWidth={2.5}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })
+                        : PRO_IMAGE_MODELS.map((modelName) => {
+                            const isSelected = modelName === imageModel;
+                            return (
+                              <button
+                                key={modelName}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  onImageModelChange(modelName);
+                                  setOpenMenu(null);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors ${
+                                  isSelected
+                                    ? 'bg-[#252529] font-semibold text-white'
+                                    : 'font-medium text-[#A1A1AA] hover:bg-[#1E1E22] hover:text-white'
+                                }`}
+                              >
+                                <span className="truncate">{modelName}</span>
+                                {isSelected && (
+                                  <Check
+                                    className="h-3.5 w-3.5 shrink-0 text-[#DDF900]"
+                                    strokeWidth={2.5}
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"

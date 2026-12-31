@@ -1,5 +1,7 @@
 import {
   Bookmark,
+  Check,
+  ChevronDown,
   Download,
   Eye,
   EyeOff,
@@ -65,6 +67,15 @@ const EXPORT_FORMATS: ExportFormat[] = [
 const BITRATE_PRESETS = [4, 8, 12, 16, 24, 35, 50];
 const VIDEO_EXPORT_RESOLUTIONS = ['480p', '720p', '1080p'] as const;
 
+const QUICK_LOCATIONS = [
+  'Downloads / Video Studio',
+  'Downloads',
+  'Desktop',
+  'Documents',
+  'Videos',
+  'Movies',
+];
+
 export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
   const [platform, setPlatform] = useState<ExportPlatform>('instagram');
   const [aspectRatio, setAspectRatio] = useState<ExportAspectRatio>('9:16');
@@ -73,6 +84,7 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
   const [bitrateMbps, setBitrateMbps] = useState<number>(12);
   const [fileName, setFileName] = useState<string>('video-studio-export');
   const [exportLocation, setExportLocation] = useState<string>('Downloads / Video Studio');
+  const [showLocationMenu, setShowLocationMenu] = useState<boolean>(false);
   const [showOverlay, setShowOverlay] = useState<boolean>(true);
   const [username, setUsername] = useState<string>('videostudio.ai');
   const [description, setDescription] = useState<string>(
@@ -88,6 +100,20 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
   const [exportProgress, setExportProgress] = useState<number>(0);
   const lastFrameRef = useRef<number | null>(null);
   const exportTimerRef = useRef<number | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const locationPickerRef = useRef<HTMLDivElement | null>(null);
+  const directoryHandleRef = useRef<{
+    name: string;
+    getFileHandle?: (
+      name: string,
+      options?: {create?: boolean},
+    ) => Promise<{
+      createWritable: () => Promise<{
+        write: (data: Blob | string) => Promise<void>;
+        close: () => Promise<void>;
+      }>;
+    }>;
+  } | null>(null);
 
   const segments = useMemo(() => {
     let cursor = 0;
@@ -107,10 +133,29 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
   const displayDuration = Math.max(totalDuration, 8);
 
   useEffect(() => {
+    const input = folderInputRef.current;
+    if (input) {
+      input.setAttribute('webkitdirectory', '');
+      input.setAttribute('directory', '');
+    }
     return () => {
       if (exportTimerRef.current) window.clearInterval(exportTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!showLocationMenu) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        locationPickerRef.current &&
+        !locationPickerRef.current.contains(event.target as Node)
+      ) {
+        setShowLocationMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showLocationMenu]);
 
   useEffect(() => {
     if (!isPlaying || totalDuration <= 0) {
@@ -152,6 +197,78 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
     setShowOverlay(next !== 'custom');
   };
 
+  const handleChooseLocation = async () => {
+    const isInIframe = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
+    const win = window as Window & {
+      showDirectoryPicker?: (options?: {mode?: 'read' | 'readwrite'}) => Promise<{
+        name: string;
+        getFileHandle?: (
+          name: string,
+          options?: {create?: boolean},
+        ) => Promise<{
+          createWritable: () => Promise<{
+            write: (data: Blob | string) => Promise<void>;
+            close: () => Promise<void>;
+          }>;
+        }>;
+      }>;
+    };
+
+    if (!isInIframe && typeof win.showDirectoryPicker === 'function') {
+      try {
+        const handle = await win.showDirectoryPicker({mode: 'readwrite'});
+        if (handle?.name) {
+          directoryHandleRef.current = handle;
+          setExportLocation(handle.name);
+          setShowLocationMenu(false);
+          onNotify('Save location updated', `Exports will save to "${handle.name}".`);
+        }
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        // Fall back to webkitdirectory input / quick menu when blocked
+      }
+    }
+
+    if (folderInputRef.current) {
+      folderInputRef.current.value = '';
+      try {
+        folderInputRef.current.click();
+        return;
+      } catch {
+        // Fall through to in-app location menu
+      }
+    }
+
+    setShowLocationMenu(true);
+  };
+
+  const handleFolderInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) {
+      setShowLocationMenu(true);
+      return;
+    }
+    const first = files[0] as File & {webkitRelativePath?: string};
+    const relPath = first.webkitRelativePath ?? '';
+    const folderName = relPath ? relPath.split('/')[0] : '';
+    if (folderName) {
+      directoryHandleRef.current = null;
+      setExportLocation(folderName);
+      setShowLocationMenu(false);
+      onNotify('Save location updated', `Selected folder: "${folderName}".`);
+    }
+  };
+
   const handleExport = () => {
     if (isExporting) return;
     if (exportTimerRef.current) window.clearInterval(exportTimerRef.current);
@@ -173,24 +290,58 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
         const cleanName =
           fileName.trim().replace(/[^a-zA-Z0-9._-]+/g, '-') ||
           `${platform}-${aspectRatio.replace(':', 'x')}-${resolution}`;
-        const jsonName = exportWorkflowJson(
-          {
-            application: 'Video Studio',
-            exportedAt: new Date().toISOString(),
-            fileName: cleanName,
-            location: exportLocation.trim() || 'Downloads / Video Studio',
-            platform,
-            aspectRatio,
-            format,
-            resolution,
-            bitrateMbps,
-            estimatedSizeMb: Number(estimatedSizeMb),
-            overlay: {username, description, visible: showOverlay},
-            clipsCount: timeline.length,
-            totalDurationSeconds: Number(totalDuration.toFixed(2)),
-          },
-          cleanName,
-        );
+        const exportPayload = {
+          application: 'Video Studio',
+          exportedAt: new Date().toISOString(),
+          fileName: cleanName,
+          location: exportLocation.trim() || 'Downloads / Video Studio',
+          platform,
+          aspectRatio,
+          format,
+          resolution,
+          bitrateMbps,
+          estimatedSizeMb: Number(estimatedSizeMb),
+          overlay: {username, description, visible: showOverlay},
+          clipsCount: timeline.length,
+          totalDurationSeconds: Number(totalDuration.toFixed(2)),
+        };
+
+        const dirHandle = directoryHandleRef.current;
+        if (dirHandle?.getFileHandle) {
+          void (async () => {
+            try {
+              const jsonFileName = `${cleanName}.json`;
+              const jsonHandle = await dirHandle.getFileHandle!(jsonFileName, {create: true});
+              const writable = await jsonHandle.createWritable();
+              await writable.write(JSON.stringify(exportPayload, null, 2));
+              await writable.close();
+              if (activeClip) {
+                const res = await fetch(activeClip.src);
+                const blob = await res.blob();
+                const mediaHandle = await dirHandle.getFileHandle!(`${cleanName}.jpg`, {
+                  create: true,
+                });
+                const mediaWritable = await mediaHandle.createWritable();
+                await mediaWritable.write(blob);
+                await mediaWritable.close();
+              }
+              onNotify(
+                'Export complete',
+                `Saved ${cleanName} directly into "${dirHandle.name}".`,
+              );
+            } catch {
+              const jsonName = exportWorkflowJson(exportPayload, cleanName);
+              if (activeClip) void downloadUrlAsFile(activeClip.src, cleanName);
+              onNotify(
+                'Export complete',
+                `Saved ${cleanName} to ${exportLocation.trim() || 'Downloads'} (${jsonName}).`,
+              );
+            }
+          })();
+          return;
+        }
+
+        const jsonName = exportWorkflowJson(exportPayload, cleanName);
         if (activeClip) {
           void downloadUrlAsFile(activeClip.src, cleanName);
         }
@@ -436,7 +587,7 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div ref={locationPickerRef} className="relative space-y-1">
                 <label
                   htmlFor="export-location"
                   className="block text-[11.5px] font-medium text-[#A1A1AA]"
@@ -444,39 +595,89 @@ export function ExportWorkspace({timeline, onNotify}: ExportWorkspaceProps) {
                   Location:
                 </label>
                 <div className="flex items-center gap-1.5">
-                  <input
-                    id="export-location"
-                    type="text"
-                    value={exportLocation}
-                    onChange={(e) => setExportLocation(e.target.value)}
-                    placeholder="Downloads / Video Studio"
-                    className="min-w-0 flex-1 rounded-lg border border-[#27272A] bg-[#1A1A1D] px-3 py-2 font-mono text-[12px] text-white placeholder-[#71717A] focus:border-white/50 focus:outline-none"
-                  />
+                  <div className="flex min-w-0 flex-1 items-center overflow-hidden rounded-lg border border-[#27272A] bg-[#1A1A1D] focus-within:border-white/50">
+                    <input
+                      id="export-location"
+                      type="text"
+                      value={exportLocation}
+                      onChange={(e) => {
+                        directoryHandleRef.current = null;
+                        setExportLocation(e.target.value);
+                      }}
+                      placeholder="Downloads / Video Studio"
+                      className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-[12px] text-white placeholder-[#71717A] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLocationMenu((prev) => !prev)}
+                      title="Select save location"
+                      aria-label="Select save location"
+                      aria-expanded={showLocationMenu}
+                      className="flex h-[34px] w-[28px] shrink-0 items-center justify-center text-[#71717A] transition-colors hover:text-white"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={async () => {
-                      const win = window as Window & {
-                        showDirectoryPicker?: () => Promise<{name: string}>;
-                      };
-                      if (typeof win.showDirectoryPicker === 'function') {
-                        try {
-                          const handle = await win.showDirectoryPicker();
-                          if (handle?.name) setExportLocation(handle.name);
-                          return;
-                        } catch {
-                          // User cancelled picker
-                          return;
-                        }
-                      }
-                      onNotify('Save location set', exportLocation || 'Downloads');
-                    }}
-                    title="Choose folder location"
-                    aria-label="Choose folder location"
+                    onClick={() => void handleChooseLocation()}
+                    title="Browse folder location"
+                    aria-label="Browse folder location"
                     className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-[#27272A] bg-[#1A1A1D] text-[#A1A1AA] transition-colors hover:border-white/50 hover:text-white"
                   >
                     <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.85} />
                   </button>
+                  <input
+                    ref={folderInputRef}
+                    type="file"
+                    onChange={handleFolderInputChange}
+                    className="hidden"
+                    aria-hidden="true"
+                    tabIndex={-1}
+                  />
                 </div>
+
+                {showLocationMenu && (
+                  <div className="absolute inset-x-0 bottom-full z-30 mb-1.5 overflow-hidden rounded-xl border border-[#27272A] bg-[#18181B] py-1 shadow-2xl">
+                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#71717A]">
+                      Save Location
+                    </div>
+                    {QUICK_LOCATIONS.map((loc) => {
+                      const active = exportLocation === loc;
+                      return (
+                        <button
+                          key={loc}
+                          type="button"
+                          onClick={() => {
+                            directoryHandleRef.current = null;
+                            setExportLocation(loc);
+                            setShowLocationMenu(false);
+                          }}
+                          className={`flex w-full items-center justify-between px-3 py-1.5 text-left font-mono text-[11.5px] transition-colors ${
+                            active
+                              ? 'bg-[#27272A] text-white'
+                              : 'text-[#A1A1AA] hover:bg-[#222226] hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate">{loc}</span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#DDF900]" />}
+                        </button>
+                      );
+                    })}
+                    <div className="my-1 border-t border-[#27272A]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLocationMenu(false);
+                        void handleChooseLocation();
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] font-medium text-[#DDF900] transition-colors hover:bg-[#222226]"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
+                      <span>Browse folder on device…</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 

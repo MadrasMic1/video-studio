@@ -5,6 +5,7 @@ interface TopNavProps {
   activeTab: StudioTab;
   onTabChange: (tab: StudioTab) => void;
   editorClipCount?: number;
+  hardwareTitle?: string;
 }
 
 const NAV_TABS: {id: StudioTab; label: string}[] = [
@@ -14,7 +15,12 @@ const NAV_TABS: {id: StudioTab; label: string}[] = [
   {id: StudioTab.Export, label: 'Export'},
 ];
 
-export function TopNav({activeTab, onTabChange, editorClipCount = 0}: TopNavProps) {
+export function TopNav({
+  activeTab,
+  onTabChange,
+  editorClipCount = 0,
+  hardwareTitle,
+}: TopNavProps) {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#27272A] bg-[#121214] px-4 sm:px-6">
       {/* Left: Minimal monochrome logo + title */}
@@ -78,7 +84,10 @@ export function TopNav({activeTab, onTabChange, editorClipCount = 0}: TopNavProp
 
       {/* Right: Acid lime GPU Ready dot + monochrome user avatar */}
       <div className="flex shrink-0 items-center gap-4">
-        <div className="hidden items-center gap-2 whitespace-nowrap sm:flex">
+        <div
+          className="hidden items-center gap-2 whitespace-nowrap sm:flex"
+          title={hardwareTitle ?? 'Hardware status'}
+        >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#DDF900]" aria-hidden="true" />
           <span className="text-[12px] font-medium tracking-[0.01em] text-[#A1A1AA]">
             GPU Ready

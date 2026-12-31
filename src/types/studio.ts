@@ -199,3 +199,47 @@ export type ExportFormat = 'MP4 (H.264)' | 'MP4 (H.265)' | 'WEBM (VP9)' | 'MOV (
 
 export type ExportAspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '21:9';
 
+/* ==================== BACKEND HARDWARE & MODEL REGISTRY TYPES ==================== */
+
+export interface HardwareSpecs {
+  cpu_model: string;
+  physical_cores: number;
+  logical_threads: number;
+  ram_total_gb: number;
+  ram_available_gb: number;
+  gpu_name: string;
+  cuda_version: string | null;
+  vram_total_gb: number;
+  disk_free_gb: number;
+  tier: 1 | 2 | 3;
+}
+
+export interface RegistryModel {
+  id: string;
+  name: string;
+  type: 'video' | 'image';
+  min_vram_gb: number;
+  min_ram_gb: number;
+  disk_size_gb: number;
+  compatible: boolean;
+  recommended: boolean;
+  disabled_reason: string | null;
+  installed: boolean;
+  download_progress: number;
+  notes?: string;
+}
+
+export interface HardwareModelsResponse {
+  hardware: HardwareSpecs;
+  models: RegistryModel[];
+}
+
+export interface JobProgressEvent {
+  job_id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  progress: number;
+  stage: string;
+  preview_url?: string | null;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+}

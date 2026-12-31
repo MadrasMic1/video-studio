@@ -14,6 +14,7 @@ import {
   VIDEO_QUALITY_OPTIONS,
   selectCuratedVisual,
 } from './data/presets';
+import {useHardwareModels} from './hooks/useHardwareModels';
 import {
   AspectRatio,
   DurationSeconds,
@@ -45,6 +46,9 @@ const SAMPLE_SET_BATCHES: string[][] = [
 export default function App() {
   // Pro Cinema Studio is the default active view for this build
   const [activeTab, setActiveTab] = useState<StudioTab>(StudioTab.Pro);
+
+  // Hardware profiler & model compatibility registry (live backend with Tier 1 fallback)
+  const {hardware, videoModels, imageModels, isBackendOnline} = useHardwareModels();
 
   // Basic Tab State
   const [mode, setMode] = useState<InputMode>(InputMode.Video);
@@ -116,6 +120,19 @@ export default function App() {
   useEffect(() => {
     setCurrentTime((prev) => (prev > duration ? 0 : prev));
   }, [duration]);
+
+  const basicRegistryModels = mode === InputMode.Video ? videoModels : imageModels;
+
+  useEffect(() => {
+    if (basicRegistryModels.length === 0) return;
+    const valid = basicRegistryModels.some((m) => m.name === model && m.compatible);
+    if (!valid) {
+      const preferred =
+        basicRegistryModels.find((m) => m.compatible && m.recommended) ??
+        basicRegistryModels.find((m) => m.compatible);
+      if (preferred) setModel(preferred.name);
+    }
+  }, [basicRegistryModels, model]);
 
   useEffect(() => {
     if (
@@ -389,12 +406,15 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         editorClipCount={editorTimeline.length}
+        hardwareTitle={`${hardware.gpu_name} · ${hardware.vram_total_gb} GB VRAM · ${hardware.ram_total_gb} GB RAM · Tier ${hardware.tier}${isBackendOnline ? ' (Local backend connected)' : ' (Reference profile · backend offline)'}`}
       />
 
       {activeTab === StudioTab.Pro ? (
         <ProStudioWorkspace
           onNotify={showToast}
           onVideoGenerated={handleVideoClipCreated}
+          videoRegistryModels={videoModels}
+          imageRegistryModels={imageModels}
         />
       ) : activeTab === StudioTab.Editor ? (
         <EditorWorkspace
@@ -431,6 +451,7 @@ export default function App() {
             onFormatChange={setFormat}
             generationStatus={generationStatus}
             onGenerate={handleGenerate}
+            registryModels={basicRegistryModels}
           />
           <PreviewCanvas
             visual={activeVisual}
